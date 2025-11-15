@@ -19,10 +19,10 @@ DHT dht(DHTPIN, DHTTYPE);
 #define SOIL_ANALOG_PIN D0  
 
 // ===== Relay (Water Pump) =====
-#define RELAY_PIN D5         // Relay connected to D5 (GPIO14, active LOW)
+#define RELAY_PIN D5         
 
 // ===== Pump Light Indicator =====
-#define PUMP_LIGHT_PIN D3    // LED or light ON when pump is ON
+#define PUMP_LIGHT_PIN D3   
 
 // ===== Motion Sensor (PIR) =====
 #define PIR_PIN D6
@@ -37,7 +37,7 @@ DHT dht(DHTPIN, DHTTYPE);
 #define SOLAR_ANALOG_PIN A0
 
 // ===== Thresholds =====
-const int solarActiveValue = 200; // adjust based on sunlight test
+const int solarActiveValue = 200; 
 
 // Soil thresholds (analog)
 const int dryThreshold = 700;  // soil considered dry above this value
@@ -90,8 +90,8 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(SOLAR_LED_PIN, OUTPUT);
 
-  digitalWrite(RELAY_PIN, HIGH);       // Pump OFF initially
-  digitalWrite(PUMP_LIGHT_PIN, LOW);   // Pump light OFF initially
+  digitalWrite(RELAY_PIN, HIGH);       
+  digitalWrite(PUMP_LIGHT_PIN, LOW);
   digitalWrite(BUZZER_PIN, LOW);
   digitalWrite(SOLAR_LED_PIN, LOW);
 
