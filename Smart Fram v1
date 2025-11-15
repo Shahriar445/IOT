@@ -1,0 +1,180 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <DHT.h>
+#include <ESP8266WiFi.h>
+
+// ===== WiFi Setup =====
+const char* ssid = "OK1";
+const char* password = "12345678";
+
+// ===== LCD Setup =====
+LiquidCrystal_I2C lcd(0x3F, 16, 2);
+
+// ===== DHT Sensor Setup =====
+#define DHTPIN D4
+#define DHTTYPE DHT11
+DHT dht(DHTPIN, DHTTYPE);
+
+// ===== Soil Moisture Sensor (Analog) =====
+#define SOIL_ANALOG_PIN D0  
+
+// ===== Relay (Water Pump) =====
+#define RELAY_PIN D5         // Relay connected to D5 (GPIO14, active LOW)
+
+// ===== Pump Light Indicator =====
+#define PUMP_LIGHT_PIN D3    // LED or light ON when pump is ON
+
+// ===== Motion Sensor (PIR) =====
+#define PIR_PIN D6
+
+// ===== Buzzer =====
+#define BUZZER_PIN D7
+
+// ===== Solar LED =====
+#define SOLAR_LED_PIN D8
+
+// ===== Solar Voltage Sensor =====
+#define SOLAR_ANALOG_PIN A0
+
+// ===== Thresholds =====
+const int solarActiveValue = 200; // adjust based on sunlight test
+
+// Soil thresholds (analog)
+const int dryThreshold = 700;  // soil considered dry above this value
+const int wetThreshold  = 500; // soil considered wet below this value
+
+bool pumpState = false;
+
+// === Motion filtering ===
+unsigned long lastMotionTime = 0;
+bool motionState = false;
+
+void connectWiFi() {
+  Serial.print("Connecting to ");
+  Serial.println(ssid);
+  WiFi.begin(ssid, password);
+
+  int retry = 0;
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(1000);
+    Serial.print(".");
+    retry++;
+    if (retry > 20) {
+      Serial.println("\nFailed to connect. Restarting...");
+      ESP.restart();
+    }
+  }
+
+  Serial.println("\n✅ WiFi connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+
+  connectWiFi();
+
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Smart Farm Ready");
+
+  dht.begin();
+
+  pinMode(RELAY_PIN, OUTPUT);
+  pinMode(PUMP_LIGHT_PIN, OUTPUT);
+  pinMode(PIR_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(SOLAR_LED_PIN, OUTPUT);
+
+  digitalWrite(RELAY_PIN, HIGH);       // Pump OFF initially
+  digitalWrite(PUMP_LIGHT_PIN, LOW);   // Pump light OFF initially
+  digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(SOLAR_LED_PIN, LOW);
+
+  Serial.println("Warming up PIR...");
+  delay(30000); // PIR warm-up period (~30s)
+  Serial.println("✅ System Ready...");
+}
+
+void loop() {
+  // === Sensor Readings ===
+  int soilValue = analogRead(SOIL_ANALOG_PIN);
+  int solarValue = analogRead(SOLAR_ANALOG_PIN);
+  int motionDetected = digitalRead(PIR_PIN);
+
+  float temperature = dht.readTemperature();
+  float humidity = dht.readHumidity();
+  bool dhtError = isnan(temperature) || isnan(humidity);
+
+  // === Pump Control with hysteresis ===
+  if (soilValue >= dryThreshold) {       // Soil is dry → pump ON
+    digitalWrite(RELAY_PIN, LOW);
+    digitalWrite(PUMP_LIGHT_PIN, HIGH);  // Turn ON pump light
+    pumpState = true;
+  } 
+  else if (soilValue <= wetThreshold) {  // Soil is wet → pump OFF
+    digitalWrite(RELAY_PIN, HIGH);
+    digitalWrite(PUMP_LIGHT_PIN, LOW);   // Turn OFF pump light
+    pumpState = false;
+  }
+
+  // === Motion Detection (filtered) ===
+  if (motionDetected == HIGH) {
+    if (millis() - lastMotionTime > 5000) { // trigger once every 5 sec
+      motionState = true;
+      lastMotionTime = millis();
+    }
+  } else {
+    motionState = false;
+  }
+
+  digitalWrite(BUZZER_PIN, motionState ? HIGH : LOW);
+
+  // === Solar LED Indicator ===
+  if (solarValue > solarActiveValue) {
+    digitalWrite(SOLAR_LED_PIN, HIGH);
+  } else {
+    digitalWrite(SOLAR_LED_PIN, LOW);
+  }
+
+  // === LCD Display ===
+  lcd.setCursor(0, 0);
+  lcd.print("                ");
+  lcd.setCursor(0, 0);
+  if (!dhtError) {
+    lcd.print("T:");
+    lcd.print(temperature, 1);
+    lcd.print("C H:");
+    lcd.print(humidity, 0);
+    lcd.print("%");
+  } else {
+    lcd.print("DHT Error!");
+  }
+
+  lcd.setCursor(0, 1);
+  lcd.print("                ");
+  lcd.setCursor(0, 1);
+  lcd.print("Soil:");
+  lcd.print(soilValue);
+  lcd.setCursor(10, 1);
+  lcd.print(pumpState ? "P:ON " : "P:OFF");
+
+  // === Serial Output ===
+  Serial.println("------ SENSOR DATA ------");
+  if (!dhtError) {
+    Serial.printf("Temp: %.1f°C | Hum: %.1f%% | ", temperature, humidity);
+  } else {
+    Serial.print("⚠️ DHT Error | ");
+  }
+  Serial.printf("Soil: %d | Pump: %s | Solar: %d | ",
+                soilValue,
+                pumpState ? "ON" : "OFF",
+                solarValue);
+  Serial.println(motionState ? "⚠️ Motion Detected!" : "No Motion");
+
+  delay(2000);
+}
